@@ -5,6 +5,8 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -112,6 +114,11 @@ async joinSession(
     table,
     status,
   };
+}
+
+@Patch(':sessionId/close')
+closeSession(@Param('sessionId') sessionId: string) {
+  return this.sessionService.closeSession(sessionId);
 }
 
 }

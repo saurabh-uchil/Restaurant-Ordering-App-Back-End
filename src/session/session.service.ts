@@ -137,4 +137,53 @@ async joinSession(sessionId: string) {
   };
 }
 
+async closeSession(sessionId: string) {
+  if (!Types.ObjectId.isValid(sessionId)) {
+    throw new NotFoundException('Invalid dining session');
+  }
+
+  const session = await this.sessionModel.findById(sessionId);
+
+  if (!session) {
+    throw new NotFoundException('Dining session not found');
+  }
+
+  if (session.status === 'closed') {
+    return {
+      message: 'Dining session is already closed',
+    };
+  }
+
+  const mongoSession = await this.sessionModel.db.startSession();
+
+  try {
+    await mongoSession.withTransaction(async () => {
+      // Close the dining session
+      await this.sessionModel.updateOne(
+        { _id: session._id },
+        { $set: { status: 'closed' } },
+        { session: mongoSession },
+      );
+
+      // Revoke every device connected to this session
+      await this.sessionDeviceModel.updateMany(
+        {
+          sessionId: session._id,
+          revokedAt: null,
+        },
+        {
+          $set: { revokedAt: new Date() },
+        },
+        { session: mongoSession },
+      );
+    });
+  } finally {
+    await mongoSession.endSession();
+  }
+
+  return {
+    message: 'Dining session closed successfully',
+  };
+}
+
 }
