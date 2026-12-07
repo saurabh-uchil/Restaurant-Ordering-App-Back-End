@@ -121,4 +121,8 @@ closeSession(@Param('sessionId') sessionId: string) {
   return this.sessionService.closeSession(sessionId);
 }
 
+@Get(`:restaurantId/active`)
+getAllSessionsByRestaurantId(@Param('restaurantId') restaurantId: string) {
+  return this.sessionService.getAllSessionsByRestaurantId(restaurantId);
+}
 }
