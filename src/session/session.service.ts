@@ -187,7 +187,6 @@ async closeSession(sessionId: string) {
 }
 
 getAllSessionsByRestaurantId(restaurantId: string) {
-  //console.log('restaurantId:', restaurantId);
   return this.sessionModel.find({ restaurantId: new Types.ObjectId(restaurantId) }).exec();
 
 }
