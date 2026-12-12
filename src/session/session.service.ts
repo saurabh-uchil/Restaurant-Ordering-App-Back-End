@@ -144,33 +144,34 @@ export class SessionService {
 
   async closeSession(sessionId: string) {
     if (!Types.ObjectId.isValid(sessionId)) {
-      throw new NotFoundException('Invalid dining session');
-    }
-
-    const session = await this.sessionModel.findById(sessionId);
-
-    if (!session) {
-      throw new NotFoundException('Dining session not found');
-    }
-
-    if (session.status === 'closed') {
-      return {
-        message: 'Dining session is already closed',
-      };
+      throw new BadRequestException('Invalid dining session ID');
     }
 
     const mongoSession = await this.sessionModel.db.startSession();
 
     try {
+      let alreadyClosed = false;
+
       await mongoSession.withTransaction(async () => {
-        // Close the dining session
+        const session = await this.sessionModel
+          .findById(sessionId)
+          .session(mongoSession);
+
+        if (!session) {
+          throw new NotFoundException('Dining session not found');
+        }
+
+        if (session.status === 'closed') {
+          alreadyClosed = true;
+          return;
+        }
+
         await this.sessionModel.updateOne(
-          { _id: session._id },
+          { _id: session._id, status: 'active' },
           { $set: { status: 'closed' } },
           { session: mongoSession },
         );
 
-        // Revoke every device connected to this session
         await this.sessionDeviceModel.updateMany(
           {
             sessionId: session._id,
@@ -182,13 +183,15 @@ export class SessionService {
           { session: mongoSession },
         );
       });
+
+      return {
+        message: alreadyClosed
+          ? 'Dining session is already closed'
+          : 'Dining session closed successfully',
+      };
     } finally {
       await mongoSession.endSession();
     }
-
-    return {
-      message: 'Dining session closed successfully',
-    };
   }
 
   async getAllSessionsByRestaurantId(restaurantId: string) {
