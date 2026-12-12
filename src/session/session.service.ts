@@ -1,6 +1,12 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return */
 /* eslint-disable prettier/prettier */
-import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Session } from './schema/session.schema';
 import { Model } from 'mongoose';
@@ -69,7 +75,9 @@ export class SessionService {
       throw new UnauthorizedException('Device access has been revoked');
     }
 
-    const session = await this.sessionModel.findById({ _id: device?.sessionId });
+    const session = await this.sessionModel.findById({
+      _id: device?.sessionId,
+    });
 
     if (!session) {
       throw new UnauthorizedException('Invalid dining session');
@@ -97,97 +105,150 @@ export class SessionService {
     return session;
   }
 
-  
-async joinSession(sessionId: string) {
-  // Find the existing dining session
-  const session = await this.sessionModel.findById(sessionId);
+  async joinSession(sessionId: string) {
+    // Find the existing dining session
+    const session = await this.sessionModel.findById(sessionId);
 
-  if (!session) {
-    throw new NotFoundException('Dining session not found');
-  }
+    if (!session) {
+      throw new NotFoundException('Dining session not found');
+    }
 
-  // Ensure the session is still active
-  if (session.status !== 'active') {
-    throw new ConflictException('This dining session is no longer active');
-  }
+    // Ensure the session is still active
+    if (session.status !== 'active') {
+      throw new ConflictException('This dining session is no longer active');
+    }
 
-  if (session.expiresAt && session.expiresAt <= new Date()) {
-    throw new ConflictException('This dining session has expired');
-  }
+    if (session.expiresAt && session.expiresAt <= new Date()) {
+      throw new ConflictException('This dining session has expired');
+    }
 
-  // Generate a new device token
-  const token = randomBytes(32).toString('hex');
+    // Generate a new device token
+    const token = randomBytes(32).toString('hex');
 
-  // Hash the token before storing it
-  const hashedToken = createHash('sha256')
-    .update(token)
-    .digest('hex');
+    // Hash the token before storing it
+    const hashedToken = createHash('sha256').update(token).digest('hex');
 
-  // Create a new device linked to the existing session
-  await this.sessionDeviceModel.create({
-    sessionId: session._id,
-    hashedToken,
-  });
+    // Create a new device linked to the existing session
+    await this.sessionDeviceModel.create({
+      sessionId: session._id,
+      hashedToken,
+    });
 
-  // Return the session and raw token to the controller.
-  // The controller will put the token in an HTTP-only cookie.
-  return {
-    session,
-    token,
-  };
-}
-
-async closeSession(sessionId: string) {
-  if (!Types.ObjectId.isValid(sessionId)) {
-    throw new NotFoundException('Invalid dining session');
-  }
-
-  const session = await this.sessionModel.findById(sessionId);
-
-  if (!session) {
-    throw new NotFoundException('Dining session not found');
-  }
-
-  if (session.status === 'closed') {
+    // Return the session and raw token to the controller.
+    // The controller will put the token in an HTTP-only cookie.
     return {
-      message: 'Dining session is already closed',
+      session,
+      token,
     };
   }
 
-  const mongoSession = await this.sessionModel.db.startSession();
+  async closeSession(sessionId: string) {
+    if (!Types.ObjectId.isValid(sessionId)) {
+      throw new NotFoundException('Invalid dining session');
+    }
 
-  try {
-    await mongoSession.withTransaction(async () => {
-      // Close the dining session
-      await this.sessionModel.updateOne(
-        { _id: session._id },
-        { $set: { status: 'closed' } },
-        { session: mongoSession },
-      );
+    const session = await this.sessionModel.findById(sessionId);
 
-      // Revoke every device connected to this session
-      await this.sessionDeviceModel.updateMany(
-        {
-          sessionId: session._id,
-          revokedAt: null,
-        },
-        {
-          $set: { revokedAt: new Date() },
-        },
-        { session: mongoSession },
-      );
-    });
-  } finally {
-    await mongoSession.endSession();
+    if (!session) {
+      throw new NotFoundException('Dining session not found');
+    }
+
+    if (session.status === 'closed') {
+      return {
+        message: 'Dining session is already closed',
+      };
+    }
+
+    const mongoSession = await this.sessionModel.db.startSession();
+
+    try {
+      await mongoSession.withTransaction(async () => {
+        // Close the dining session
+        await this.sessionModel.updateOne(
+          { _id: session._id },
+          { $set: { status: 'closed' } },
+          { session: mongoSession },
+        );
+
+        // Revoke every device connected to this session
+        await this.sessionDeviceModel.updateMany(
+          {
+            sessionId: session._id,
+            revokedAt: null,
+          },
+          {
+            $set: { revokedAt: new Date() },
+          },
+          { session: mongoSession },
+        );
+      });
+    } finally {
+      await mongoSession.endSession();
+    }
+
+    return {
+      message: 'Dining session closed successfully',
+    };
   }
 
-  return {
-    message: 'Dining session closed successfully',
-  };
-}
+  async getAllSessionsByRestaurantId(restaurantId: string) {
+    if (!Types.ObjectId.isValid(restaurantId)) {
+      throw new BadRequestException('Invalid restaurant ID');
+    }
 
-getAllSessionsByRestaurantId(restaurantId: string) {
-  return this.sessionModel.find({ restaurantId: new Types.ObjectId(restaurantId) }).exec();
-
-}
+    return this.sessionModel.aggregate([
+      {
+        $match: {
+          restaurantId: new Types.ObjectId(restaurantId),
+          status: 'active',
+          $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+        },
+      },
+      {
+        $lookup: {
+          from: 'orders',
+          localField: '_id',
+          foreignField: 'sessionId',
+          as: 'orders',
+        },
+      },
+      {
+        $lookup: {
+          from: 'sessiondevices',
+          let: { currentSessionId: '$_id' },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ['$sessionId', '$$currentSessionId'] },
+                    { $eq: ['$revokedAt', null] },
+                  ],
+                },
+              },
+            },
+          ],
+          as: 'devices',
+        },
+      },
+      {
+        $addFields: {
+          totalOrders: { $size: '$orders' },
+          connectedDevices: { $size: '$devices' },
+        },
+      },
+      {
+        $project: {
+          _id: 1,
+          table: 1,
+          status: 1,
+          totalOrders: 1,
+          connectedDevices: 1,
+        },
+      },
+      {
+        $sort: { createdAt: -1 },
+      },
+    ]);
+  }
 }
