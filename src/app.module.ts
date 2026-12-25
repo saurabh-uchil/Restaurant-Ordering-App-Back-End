@@ -16,6 +16,7 @@ import { RestaurantModule } from './restaurant/restaurant.module';
 import { JwtModule } from '@nestjs/jwt';
 import { OrdersModule } from './orders/orders.module';
 import { SessionModule } from './session/session.module';
+import { StaffModule } from './staff/staff.module';
 
 @Module({
   imports: [MenuModule, ConfigModule.forRoot({ isGlobal: true }),
@@ -33,7 +34,8 @@ import { SessionModule } from './session/session.module';
       secret: process.env.JWT_SECRET,
     }),
     OrdersModule,
-    SessionModule
+    SessionModule,
+    StaffModule
   ],
   controllers: [AppController],
   providers: [AppService],
