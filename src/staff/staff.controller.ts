@@ -40,9 +40,9 @@ export class StaffController {
     return await this.staffService.disableStaff(restaurantId, parseInt(staffId));
   }
 
-  @Post('login')
-  async loginStaff(@Body() body: { staffid: string; accessCode: string }) {
-    return await this.staffService.loginStaff(body.staffid, body.accessCode);
+  @Post(':restaurantId/login')
+  async loginStaff(@Param('restaurantId') restaurantId: string, @Body() body: { staffId: string; accessCode: string }) {
+    return await this.staffService.loginStaff(restaurantId, body.staffId, body.accessCode);
   }
   
 }

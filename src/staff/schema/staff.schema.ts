@@ -18,7 +18,7 @@ export class Staff extends Document {
   })
   restaurantId!: Types.ObjectId;
 
-  @Prop({ required: true, select: false })
+  @Prop({ required: true })
   pinHash!: string;
 
   @Prop({ default: true })

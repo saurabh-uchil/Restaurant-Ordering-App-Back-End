@@ -97,9 +97,10 @@ export class StaffService {
         return token;
     }
 
-  async loginStaff(staffId: string, accessCode: string) {
-    const staff = await this.staffModel.findOne({ staffId: parseInt(staffId) });
-
+  async loginStaff(restaurantId: string, staffId: string, accessCode: string) {
+    const restaurantObjectId = new Types.ObjectId(restaurantId);
+    const staff = await this.staffModel.findOne({ staffId: parseInt(staffId), restaurantId: restaurantObjectId });
+    console.log('Staff found:', staff); // Debugging line
     if (!staff) {
       throw new BadRequestException('Invalid Staff ID or Access Code');
     }
