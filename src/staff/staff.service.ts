@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable prettier/prettier */
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -8,6 +9,8 @@ import { Staff } from './schema/staff.schema';
 import { StaffCounter } from './schema/staff.counter.schema';
 import { CreateStaffDto } from './dto/staff.dto';
 import { Types } from 'mongoose';
+import { JwtService } from '@nestjs/jwt';
+
 
 @Injectable()
 export class StaffService {
@@ -17,6 +20,8 @@ export class StaffService {
 
     @InjectModel('StaffCounter')
     private readonly counterModel: Model<StaffCounter>,
+
+    private readonly jwtService: JwtService
   ) {}
 
   async createStaff(dto: CreateStaffDto, restaurantId: string) {
@@ -82,5 +87,33 @@ export class StaffService {
         { new: true },
       )
       .select('-pinHash');
+  }
+
+  async generateToken(payload, expiry){
+        const token = await this.jwtService.signAsync(payload, {
+            secret: process.env.JWT_SECRET,
+            expiresIn: expiry
+        });
+        return token;
+    }
+
+  async loginStaff(staffId: string, accessCode: string) {
+    const staff = await this.staffModel.findOne({ staffId: parseInt(staffId) });
+
+    if (!staff) {
+      throw new BadRequestException('Invalid Staff ID or Access Code');
+    }
+
+    const isMatch = await bcrypt.compare(accessCode, staff.pinHash);
+
+    if (!isMatch) {
+      throw new BadRequestException('Invalid Staff ID or Access Code');
+    }
+
+    const payload = { sub: staff._id, staffId: staff.staffId, restaurantId: staff.restaurantId };
+    const accessToken = await this.generateToken(payload, '15m'); 
+
+
+    return { id: staff._id, name: staff.name, accessToken };
   }
 }

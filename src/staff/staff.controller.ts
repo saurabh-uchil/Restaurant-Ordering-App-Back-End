@@ -15,20 +15,23 @@ import { JwtGuard } from "../auth/guards/jwt/jwt.guard";
 import { CreateStaffDto } from "./dto/staff.dto";
 
 @Controller("staff")
-@UseGuards(JwtGuard)
+
 export class StaffController {
   constructor(private readonly staffService: StaffService) {}
 
+  @UseGuards(JwtGuard)
   @Post(':restaurantId')
   async createStaff(@Body() dto: CreateStaffDto, @Param('restaurantId') restaurantId: string) {
     return this.staffService.createStaff(dto, restaurantId);
   }
 
+  @UseGuards(JwtGuard)
   @Get(':restaurantId')
   async getStaffByRestaurant(@Param('restaurantId') restaurantId: string) {
     return await this.staffService.getStaffByRestaurant(restaurantId);
   }
 
+  @UseGuards(JwtGuard)
   @Patch(':restaurantId/disable/:staffId')
   async disableStaff(
     @Param('restaurantId') restaurantId: string,
@@ -36,4 +39,10 @@ export class StaffController {
   ) {
     return await this.staffService.disableStaff(restaurantId, parseInt(staffId));
   }
+
+  @Post('login')
+  async loginStaff(@Body() body: { staffid: string; accessCode: string }) {
+    return await this.staffService.loginStaff(body.staffid, body.accessCode);
+  }
+  
 }
